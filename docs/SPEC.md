@@ -58,3 +58,69 @@
 - Never use `FloatField` for currency; always use `DecimalField(max_digits=12, decimal_places=2)`.
 - Wrap checkout in `transaction.atomic()` with `select_for_update()` on `Product` rows to prevent negative stock race conditions.
 - Soft-delete products (`is_active=False`) instead of hard-deleting them.
+
+
+## 5. API Endpoints & Business Rules (Milestone 2)
+
+All endpoints below require JWT authentication (`IsAuthenticated`), except `/api/v1/health/` and `/api/v1/auth/*`.
+
+### A. Inventory Endpoints (`/api/v1/inventory/`)
+1. `GET /api/v1/inventory/categories/` & `POST /api/v1/inventory/categories/`
+   - List all categories (ordered by name) or create a new category.
+2. `GET /api/v1/inventory/products/`
+   - Lists active products by default (`is_active=True`).
+   - Query params:
+     - `?search=<text>` -> case-insensitive partial match on `name` OR exact match on `barcode`.
+     - `?category=<id>` -> filter by category ID.
+     - `?low_stock=true` -> filter where `stock_quantity <= low_stock_threshold`.
+     - `?include_inactive=true` -> optionally show inactive items.
+3. `POST /api/v1/inventory/products/`
+   - Create a product (`name`, `category`, `selling_price`, `stock_quantity` required; `cost_price`, `barcode`, `image_url`, `low_stock_threshold` optional).
+   - Reject negative `selling_price`, `cost_price`, or `stock_quantity`.
+4. `PATCH /api/v1/inventory/products/<id>/` & `DELETE /api/v1/inventory/products/<id>/`
+   - `PATCH`: Update product details.
+   - `DELETE`: Perform **soft delete** (`is_active = False`) and return `204 No Content` (never hard-delete).
+5. `POST /api/v1/inventory/products/<id>/restock/`
+   - Body: `{"quantity": <positive_int>}` (e.g., `1`, `12`).
+   - Atomically increments `stock_quantity` using `F('stock_quantity') + quantity` and returns updated product.
+
+### B. Sales, Credit & Report Endpoints (`/api/v1/sales/`)
+1. `POST /api/v1/sales/checkout/`
+   - Body:
+     ```json
+     {
+       "sale_type": "CASH",
+       "amount_received": "5000.00",
+       "customer_name": "",
+       "note": "",
+       "items": [
+         {"product_id": 1, "quantity": 2},
+         {"product_id": 3, "quantity": 1}
+       ]
+     }
+     ```
+   - **Critical Business Logic (`transaction.atomic()`):**
+     - Validate `items` is non-empty and all quantities are `>= 1`.
+     - Lock target `Product` rows with `select_for_update()`. Reject if any product is inactive (`is_active=False`) or `stock_quantity < quantity` (return `400 Bad Request` with clear message naming the product).
+     - Compute `unit_price` and `unit_cost` from current `Product` snapshot; compute `subtotal` and `total_amount` on the backend (never trust client-sent totals).
+     - If `sale_type == "CASH"`: require `amount_received >= total_amount`, calculate `change_amount = amount_received - total_amount`, set `is_paid = True`, `paid_at = timezone.now()`.
+     - If `sale_type == "CREDIT"`: require non-empty `customer_name`, set `is_paid = False`, `paid_at = None`, `amount_received = None`, `change_amount = None`.
+     - Deduct `stock_quantity` for each sold product and create `Sale` + `SaleItem` records.
+2. `GET /api/v1/sales/`
+   - List sales history (ordered by `-created_at`), including nested `items` (with `product_name`).
+   - Query params:
+     - `?status=unpaid` -> filter `sale_type="CREDIT", is_paid=False` (for Credit Ledger tab).
+     - `?date=YYYY-MM-DD` -> filter by single day.
+     - `?month=YYYY-MM` -> filter by year and month.
+     - `?year=YYYY` -> filter by year.
+3. `POST /api/v1/sales/<id>/mark-paid/`
+   - Set `is_paid = True` and `paid_at = timezone.now()` for an unpaid credit sale. Return `400` if already paid.
+4. `GET /api/v1/sales/report/`
+   - Query params: `?period=daily&date=YYYY-MM-DD` (default today), `?period=monthly&month=YYYY-MM`, or `?period=yearly&year=YYYY`.
+   - Returns:
+     - `total_sales` (sum of `total_amount`)
+     - `cash_collected` (sum of `total_amount` where `sale_type="CASH"`)
+     - `credit_outstanding` (sum of `total_amount` where `sale_type="CREDIT"` and `is_paid=False`)
+     - `credit_collected` (sum of `total_amount` where `sale_type="CREDIT"` and `is_paid=True`)
+     - `estimated_profit` (sum of `(unit_price - COALESCE(unit_cost, 0)) * quantity` across `SaleItem`s in that period)
+     - `sale_count` (total number of sales)
