@@ -124,3 +124,37 @@ All endpoints below require JWT authentication (`IsAuthenticated`), except `/api
      - `credit_collected` (sum of `total_amount` where `sale_type="CREDIT"` and `is_paid=True`)
      - `estimated_profit` (sum of `(unit_price - COALESCE(unit_cost, 0)) * quantity` across `SaleItem`s in that period)
      - `sale_count` (total number of sales)
+
+
+## 6. Mobile-First Frontend Specification (Milestone 3)
+
+### A. Tech & Design System
+- **Stack:** React + Vite + TypeScript + Tailwind CSS + Lucide React icons.
+- **Viewport & Ergonomics:** Designed primarily for mobile phones (`360px–430px` width), centered cleanly on desktop (`max-w-md mx-auto min-h-screen`).
+- **Touch Targets:** Minimum `44px` height for buttons/inputs; thumb-friendly bottom navigation bar.
+- **Theme:** Clean, high-contrast daylight-readable POS UI (off-white background `#f8fafc`, crisp white cards, emerald green `#16a34a` primary/checkout actions, amber `#d97706` for credit/low-stock alerts).
+
+### B. Authentication & API Client
+- Store JWT `access` and `refresh` tokens in `localStorage`.
+- Centralized API client (`src/api/client.ts`) pointing to `VITE_API_BASE_URL` (default `http://127.0.0.1:8000/api/v1`), automatically attaching `Authorization: Bearer <access>`, refreshing expired tokens via `POST /auth/refresh/`, and redirecting to `/login` on auth failure.
+
+### C. Core Screens (4 Bottom Tabs + Login)
+1. **Login Screen (`/login`)**
+   - Simple username & password form calling `POST /auth/login/`.
+2. **Tab 1: POS / Sell (`/`) — Default Home Screen**
+   - Top search bar (`GET /inventory/products/?search=`) + camera barcode scanner button (using `html5-qrcode` or `@zxing/browser` with manual fallback) + horizontal scrollable category filter chips.
+   - 2-column compact product tap cards showing name, price, and stock badge (disable tap if `stock_quantity === 0`).
+   - Sticky bottom **Cart Bar** showing item count & total amount; tapping opens a **Checkout Bottom Sheet / Drawer**:
+     - Adjust item quantities (`+` / `-` / remove), clamped to available `stock_quantity`.
+     - Toggle payment mode: **Cash** (`amount_received` input + quick-cash preset chips + live `change_amount` display) vs **Credit** (required `customer_name` + optional `note`).
+     - Submit calls `POST /sales/checkout/` and shows a clear success toast/confirmation before resetting cart.
+3. **Tab 2: Inventory (`/inventory`)**
+   - Filter toggle: **All** vs **Low Stock** (`?low_stock=true`) + search bar.
+   - Each product card shows stock count, price, and a **1-tap `+ Restock` button** (opens quick modal with `+1`, `+6`, `+12`, or custom input calling `POST /inventory/products/<id>/restock/`).
+   - `+ Add Product` floating/top button & edit modal (`POST` / `PATCH` `/inventory/products/`, plus soft-delete button calling `DELETE`).
+4. **Tab 3: Credit Ledger (`/credits`)**
+   - Lists unpaid credit sales (`GET /sales/?status=unpaid`) showing customer name, date, note, items summary, and total owed.
+   - **Mark as Paid** button with confirmation calling `POST /sales/<id>/mark-paid/`.
+5. **Tab 4: Reports (`/reports`)**
+   - Period switcher: **Daily** (date picker, default today), **Monthly** (month picker), **Yearly** (year picker) calling `GET /sales/report/`.
+   - 4 KPI summary cards: `Total Sales`, `Cash Collected`, `Credit Outstanding`, and `Estimated Profit`, plus recent sales list (`GET /sales/`).
