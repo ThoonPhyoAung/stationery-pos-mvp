@@ -158,3 +158,23 @@ All endpoints below require JWT authentication (`IsAuthenticated`), except `/api
 5. **Tab 4: Reports (`/reports`)**
    - Period switcher: **Daily** (date picker, default today), **Monthly** (month picker), **Yearly** (year picker) calling `GET /sales/report/`.
    - 4 KPI summary cards: `Total Sales`, `Cash Collected`, `Credit Outstanding`, and `Estimated Profit`, plus recent sales list (`GET /sales/`).
+
+
+
+## 7. UX Upgrades: Photo Capture, Burmese i18n, & Responsive Tablet/Desktop Layout
+
+### A. Direct Camera / Gallery Photo Upload (Cloudinary)
+- In `ProductFormModal`, replace the raw URL-only flow with a mobile camera/gallery picker (`<input type="file" accept="image/*" capture="environment" />`) alongside an optional image preview and remove/retake button.
+- Compress/resize selected image client-side via Canvas before uploading directly from the frontend to Cloudinary unsigned upload preset (`VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`) and populate `image_url` with `secure_url`. If Cloudinary env vars are not configured, fall back gracefully to local preview or manual URL input with a clear setup hint.
+
+### B. Bilingual Support (English & Burmese `မြန်မာ`)
+- Add a lightweight `LanguageContext` (`en` | `my`, persisted in `localStorage`) with a 1-tap `EN / မြန်မာ` toggle in the top header.
+- Translate all navigation tabs, buttons, form labels, status badges, and KPI cards into natural Burmese (e.g., Sell -> ရောင်းမည်, Inventory -> ပစ္စည်းစာရင်း, Credits -> အကြွေးစာရင်း, Reports -> အစီရင်ခံစာ, Cash -> လက်ငင်း, Credit -> အကြွေး, Restock -> ပစ္စည်းဖြည့်ရန်, Mark as Paid -> ငွေရှင်းပြီး).
+- Ensure clean Burmese line-height (`leading-relaxed`) so Myanmar script vowel/diacritic marks never clip.
+
+### C. Responsive Phone, Tablet & Laptop Layout
+- **Mobile (`< 768px`):** Keep `max-w-lg` single-column layout, bottom navigation bar, 2-column product grid, and sticky Cart Bar + Checkout Drawer.
+- **Tablet & Laptop (`>= 768px` / `md:` and `lg:`):**
+  - Replace bottom bar with a clean left sidebar navigation (`w-56`).
+  - Expand `PosPage` into a split-screen POS workstation: left/center `3–4 column` product grid + search/categories, and a persistent right-hand **Live Cart & Checkout Panel** (`w-96`) so desktop/tablet users can checkout without opening a bottom drawer.
+  - Expand `InventoryPage`, `CreditsPage`, and `ReportsPage` to `max-w-5xl` multi-column grids/tables.
