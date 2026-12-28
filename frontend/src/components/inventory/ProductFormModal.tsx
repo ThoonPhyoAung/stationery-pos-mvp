@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Camera,
+  CameraOff,
   Image as ImageIcon,
   Info,
   Link2,
@@ -8,6 +9,7 @@ import {
   Plus,
   ScanLine,
   Trash2,
+  Video,
   X,
 } from "lucide-react";
 import {
@@ -76,6 +78,7 @@ export function ProductFormModal({
   const [creatingCategory, setCreatingCategory] = useState(false);
 
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [liveCameraOpen, setLiveCameraOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -108,6 +111,7 @@ export function ProductFormModal({
     setNewCategoryName("");
     setConfirmDeleteOpen(false);
     setScannerOpen(false);
+    setLiveCameraOpen(false);
     setShowUrlInput(!cloudinaryReady);
     clearLocalPreview();
 
@@ -136,12 +140,7 @@ export function ProductFormModal({
 
   const previewSrc = localPreviewUrl || imageUrl.trim() || null;
 
-  const handlePhotoSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Reset input value so picking the same file again still triggers onChange
-    event.target.value = "";
-    if (!file) return;
-
+  const processSelectedPhotoFile = async (file: File) => {
     setError(null);
     setPhotoNotice(null);
 
@@ -171,6 +170,15 @@ export function ProductFormModal({
     } finally {
       setUploadingPhoto(false);
     }
+  };
+
+  const handlePhotoSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Reset input value so picking the same file again still triggers onChange
+    event.target.value = "";
+    if (!file) return;
+
+    await processSelectedPhotoFile(file);
   };
 
   const handleRemovePhoto = () => {
@@ -380,15 +388,24 @@ export function ProductFormModal({
 
                 <div
                   className={[
-                    "grid grid-cols-2 gap-2",
+                    "grid grid-cols-3 gap-2",
                     previewSrc ? "mt-2" : "",
                   ].join(" ")}
                 >
                   <button
                     type="button"
                     disabled={uploadingPhoto}
+                    onClick={() => setLiveCameraOpen(true)}
+                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2 py-2 text-center text-xs font-semibold text-emerald-800 transition-colors hover:border-emerald-600 hover:bg-emerald-50 disabled:opacity-50 sm:flex-row sm:gap-1.5 leading-snug"
+                  >
+                    <Video className="h-4 w-4 shrink-0" />
+                    <span>{t("productForm.liveCamera")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
                     onClick={() => cameraInputRef.current?.click()}
-                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 leading-relaxed"
+                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-center text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 sm:flex-row sm:gap-1.5 leading-snug"
                   >
                     <Camera className="h-4 w-4 shrink-0" />
                     <span>{t("productForm.takePhoto")}</span>
@@ -397,7 +414,7 @@ export function ProductFormModal({
                     type="button"
                     disabled={uploadingPhoto}
                     onClick={() => galleryInputRef.current?.click()}
-                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 leading-relaxed"
+                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-center text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 sm:flex-row sm:gap-1.5 leading-snug"
                   >
                     <ImageIcon className="h-4 w-4 shrink-0" />
                     <span>{t("productForm.chooseGallery")}</span>
@@ -652,6 +669,15 @@ export function ProductFormModal({
         </div>
       </div>
 
+      <LiveCameraCaptureModal
+        open={liveCameraOpen}
+        onCaptured={(file) => {
+          setLiveCameraOpen(false);
+          void processSelectedPhotoFile(file);
+        }}
+        onClose={() => setLiveCameraOpen(false)}
+      />
+
       <BarcodeScannerModal
         open={scannerOpen}
         onDetected={(code) => setBarcode(code)}
@@ -671,5 +697,266 @@ export function ProductFormModal({
         onCancel={() => setConfirmDeleteOpen(false)}
       />
     </>
+  );
+}
+
+interface LiveCameraCaptureModalProps {
+  open: boolean;
+  onCaptured: (file: File) => void;
+  onClose: () => void;
+}
+
+function LiveCameraCaptureModal({
+  open,
+  onCaptured,
+  onClose,
+}: LiveCameraCaptureModalProps) {
+  const { t } = useLanguage();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const tRef = useRef(t);
+
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  const [starting, setStarting] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+
+  const stopStream = () => {
+    const stream = streamRef.current;
+    streamRef.current = null;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+
+    let cancelled = false;
+    setCameraError(null);
+    setReady(false);
+    setCapturing(false);
+
+    const canUseCamera =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia);
+
+    if (!canUseCamera) {
+      setCameraError(tRef.current("productForm.cameraErrUnavailable"));
+      return;
+    }
+
+    const startCamera = async () => {
+      setStarting(true);
+      try {
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: "environment",
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+            audio: false,
+          });
+        } catch (constraintErr) {
+          const errName =
+            constraintErr instanceof DOMException ? constraintErr.name : "";
+          if (errName === "OverconstrainedError") {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: false,
+            });
+          } else {
+            throw constraintErr;
+          }
+        }
+
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        streamRef.current = stream;
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          await video.play().catch(() => {});
+          if (!cancelled) {
+            setReady(true);
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          const message =
+            err instanceof Error && err.message ? err.message : "";
+          const name = err instanceof Error && err.name ? err.name : "";
+          if (/permission|denied|NotAllowed/i.test(`${name} ${message}`)) {
+            setCameraError(tRef.current("productForm.cameraErrDenied"));
+          } else if (/NotFound|no camera|device/i.test(`${name} ${message}`)) {
+            setCameraError(tRef.current("productForm.cameraErrNotFound"));
+          } else {
+            setCameraError(tRef.current("productForm.cameraErrGeneric"));
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setStarting(false);
+        }
+      }
+    };
+
+    void startCamera();
+
+    return () => {
+      cancelled = true;
+      stopStream();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleSnapPhoto = () => {
+    const video = videoRef.current;
+    if (!video || !ready || capturing) return;
+
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      setCameraError(t("productForm.cameraCaptureError"));
+      return;
+    }
+
+    setCapturing(true);
+    ctx.drawImage(video, 0, 0, width, height);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setCapturing(false);
+          setCameraError(t("productForm.cameraCaptureError"));
+          return;
+        }
+        const file = new File([blob], `product-photo-${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        stopStream();
+        setCapturing(false);
+        onCaptured(file);
+      },
+      "image/jpeg",
+      0.9,
+    );
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="live-camera-modal-title"
+    >
+      <div className="pb-safe w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-4 shadow-xl sm:rounded-2xl">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Camera className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h2
+                id="live-camera-modal-title"
+                className="text-base font-bold text-slate-900 leading-relaxed"
+              >
+                {t("productForm.liveCameraTitle")}
+              </h2>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {t("productForm.liveCameraSubtitle")}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              stopStream();
+              onClose();
+            }}
+            aria-label={t("common.close")}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+          {cameraError ? (
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-2 bg-slate-50 px-5 py-6 text-center">
+              <CameraOff className="h-8 w-8 text-amber-600" />
+              <p className="text-sm font-medium leading-relaxed text-slate-700">
+                {cameraError}
+              </p>
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                onLoadedMetadata={() => setReady(true)}
+                className="aspect-[4/3] w-full bg-slate-950 object-cover"
+              />
+              {starting ? (
+                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 text-sm font-medium text-white">
+                  {t("scanner.starting")}
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              stopStream();
+              onClose();
+            }}
+            className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            {t("common.cancel")}
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(cameraError) || starting || !ready || capturing}
+            onClick={handleSnapPhoto}
+            className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:bg-slate-300"
+          >
+            {capturing ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>{t("productForm.capturingPhoto")}</span>
+              </>
+            ) : (
+              <>
+                <Camera className="h-4 w-4" />
+                <span>{t("productForm.snapPhoto")}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

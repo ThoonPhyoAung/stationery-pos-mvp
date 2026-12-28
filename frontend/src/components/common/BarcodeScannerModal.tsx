@@ -1,5 +1,12 @@
-import { CameraOff, Keyboard, ScanLine, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Camera, CameraOff, Keyboard, Loader2, ScanLine, X } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import type { Html5Qrcode } from "html5-qrcode";
 
 import { useLanguage } from "../../context/LanguageContext";
@@ -19,6 +26,7 @@ export function BarcodeScannerModal({
   const reactId = useId();
   const containerId = `pos-barcode-scanner-${reactId.replace(/:/g, "")}`;
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const handledRef = useRef(false);
   const onDetectedRef = useRef(onDetected);
   const onCloseRef = useRef(onClose);
@@ -31,7 +39,9 @@ export function BarcodeScannerModal({
   }, [onDetected, onClose, t]);
 
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [scanningPhoto, setScanningPhoto] = useState(false);
   const [manualCode, setManualCode] = useState("");
 
   useEffect(() => {
@@ -40,6 +50,8 @@ export function BarcodeScannerModal({
     let cancelled = false;
     handledRef.current = false;
     setCameraError(null);
+    setPhotoError(null);
+    setScanningPhoto(false);
     setManualCode("");
 
     const canUseCamera =
@@ -54,16 +66,39 @@ export function BarcodeScannerModal({
     const startScanner = async () => {
       setStarting(true);
       try {
-        const { Html5Qrcode: Html5QrcodeCtor } = await import("html5-qrcode");
+        const {
+          Html5Qrcode: Html5QrcodeCtor,
+          Html5QrcodeSupportedFormats,
+        } = await import("html5-qrcode");
         if (cancelled) return;
-        const scanner = new Html5QrcodeCtor(containerId, { verbose: false });
+        const scanner = new Html5QrcodeCtor(containerId, {
+          verbose: false,
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E,
+            Html5QrcodeSupportedFormats.QR_CODE,
+          ],
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
+        });
         scannerRef.current = scanner;
 
         await scanner.start(
           { facingMode: "environment" },
           {
             fps: 10,
-            qrbox: { width: 240, height: 140 },
+            qrbox: { width: 260, height: 110 },
+            disableFlip: false,
+            videoConstraints: {
+              facingMode: "environment",
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
           },
           (decodedText) => {
             if (handledRef.current || cancelled) return;
@@ -101,21 +136,77 @@ export function BarcodeScannerModal({
       const instance = scannerRef.current;
       scannerRef.current = null;
       if (instance) {
-        instance
-          .stop()
-          .catch(() => {})
-          .finally(() => {
-            try {
-              instance.clear();
-            } catch {
-              // ignore cleanup errors if container already unmounted
-            }
-          });
+        const stopPromise = instance.isScanning
+          ? instance.stop().catch(() => {})
+          : Promise.resolve();
+        void stopPromise.finally(() => {
+          try {
+            instance.clear();
+          } catch {
+            // ignore cleanup errors if container already unmounted
+          }
+        });
       }
     };
   }, [open, containerId]);
 
   if (!open) return null;
+
+  const handlePhotoScanSelected = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPhotoError(null);
+    setCameraError(null);
+    setScanningPhoto(true);
+
+    try {
+      let scanner = scannerRef.current;
+      if (scanner && scanner.isScanning) {
+        await scanner.stop().catch(() => {});
+      }
+
+      if (!scanner) {
+        const {
+          Html5Qrcode: Html5QrcodeCtor,
+          Html5QrcodeSupportedFormats,
+        } = await import("html5-qrcode");
+        scanner = new Html5QrcodeCtor(containerId, {
+          verbose: false,
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E,
+            Html5QrcodeSupportedFormats.QR_CODE,
+          ],
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
+        });
+        scannerRef.current = scanner;
+      }
+
+      const decodedText = await scanner.scanFile(file, true);
+      const code = decodedText.trim();
+      if (!code) {
+        setPhotoError(t("scanner.photoNotFound"));
+        return;
+      }
+      handledRef.current = true;
+      onDetectedRef.current(code);
+      onCloseRef.current();
+    } catch {
+      setPhotoError(t("scanner.photoNotFound"));
+    } finally {
+      setScanningPhoto(false);
+    }
+  };
 
   const handleManualSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -161,6 +252,10 @@ export function BarcodeScannerModal({
         </div>
 
         <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+          <div
+            id={containerId}
+            className={cameraError ? "hidden" : "min-h-[220px] w-full"}
+          />
           {cameraError ? (
             <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 bg-slate-50 px-5 py-6 text-center">
               <CameraOff className="h-8 w-8 text-amber-600" />
@@ -168,16 +263,50 @@ export function BarcodeScannerModal({
                 {cameraError}
               </p>
             </div>
-          ) : (
-            <>
-              <div id={containerId} className="min-h-[220px] w-full" />
-              {starting ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 text-sm font-medium text-white">
-                  {t("scanner.starting")}
-                </div>
-              ) : null}
-            </>
-          )}
+          ) : starting || scanningPhoto ? (
+            <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-950/70 text-sm font-medium text-white">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>
+                {scanningPhoto
+                  ? t("scanner.scanningPhoto")
+                  : t("scanner.starting")}
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => void handlePhotoScanSelected(e)}
+          className="hidden"
+        />
+
+        <div className="mt-3">
+          <button
+            type="button"
+            disabled={scanningPhoto}
+            onClick={() => photoInputRef.current?.click()}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-800 transition-colors hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 leading-relaxed"
+          >
+            {scanningPhoto ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Camera className="h-4 w-4" />
+            )}
+            <span>
+              {scanningPhoto
+                ? t("scanner.scanningPhoto")
+                : t("scanner.scanFromPhoto")}
+            </span>
+          </button>
+          {photoError ? (
+            <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium leading-relaxed text-amber-900">
+              {photoError}
+            </p>
+          ) : null}
         </div>
 
         <form onSubmit={handleManualSubmit} className="mt-4">

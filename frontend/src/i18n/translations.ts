@@ -130,6 +130,21 @@ const en = {
   "productForm.barcode": "Barcode (optional)",
   "productForm.barcodePlaceholder": "Scan or type barcode",
   "productForm.photoLabel": "Product photo (optional)",
+  "productForm.liveCamera": "Live Camera",
+  "productForm.liveCameraTitle": "Take Product Photo",
+  "productForm.liveCameraSubtitle": "Frame the product clearly and tap Snap Photo",
+  "productForm.snapPhoto": "Snap Photo",
+  "productForm.capturingPhoto": "Capturing...",
+  "productForm.cameraCaptureError":
+    "Could not capture photo from camera. Please try again.",
+  "productForm.cameraErrUnavailable":
+    "Camera access is unavailable on this browser or insecure connection. Use Gallery or paste an image URL instead.",
+  "productForm.cameraErrDenied":
+    "Camera permission was denied. Allow camera access in browser settings or use Gallery instead.",
+  "productForm.cameraErrNotFound":
+    "No camera was detected on this device. Use Gallery to upload a photo instead.",
+  "productForm.cameraErrGeneric":
+    "Camera could not start. Try again or use Gallery instead.",
   "productForm.takePhoto": "Take Photo",
   "productForm.chooseGallery": "Gallery",
   "productForm.uploadingPhoto": "Uploading photo...",
@@ -210,6 +225,10 @@ const en = {
   "scanner.title": "Scan Barcode",
   "scanner.subtitle": "Point camera at item barcode or type it manually",
   "scanner.starting": "Starting camera...",
+  "scanner.scanFromPhoto": "Scan from Photo",
+  "scanner.scanningPhoto": "Reading barcode...",
+  "scanner.photoNotFound":
+    "No barcode found in that photo. Try a sharper, closer photo or type it below.",
   "scanner.manualLabel": "Manual barcode entry",
   "scanner.errUnavailable":
     "Camera access is unavailable on this browser or insecure connection. Enter the barcode below.",
@@ -353,6 +372,21 @@ const my: Record<TranslationKey, string> = {
   "productForm.barcode": "ဘားကုဒ် (မထည့်လည်းရ)",
   "productForm.barcodePlaceholder": "ဘားကုဒ် စကန်ဖတ်ပါ သို့မဟုတ် ရိုက်ထည့်ပါ",
   "productForm.photoLabel": "ပစ္စည်းဓာတ်ပုံ (မထည့်လည်းရ)",
+  "productForm.liveCamera": "ကင်မရာတိုက်ရိုက်",
+  "productForm.liveCameraTitle": "ကင်မရာဖြင့် ဓာတ်ပုံရိုက်ရန်",
+  "productForm.liveCameraSubtitle": "ပစ္စည်းကို ရှင်းလင်းစွာချိန်ပြီး ဓာတ်ပုံရိုက်ပါ",
+  "productForm.snapPhoto": "ဓာတ်ပုံရိုက်မည်",
+  "productForm.capturingPhoto": "ရိုက်ယူနေသည်...",
+  "productForm.cameraCaptureError":
+    "ကင်မရာမှ ဓာတ်ပုံရိုက်ယူမရပါ။ ထပ်မံကြိုးစားပါ။",
+  "productForm.cameraErrUnavailable":
+    "ဤဘရောက်ဆာတွင် ကင်မရာ အသုံးပြုမရပါ။ ပုံရွေးရန် သို့မဟုတ် URL ထည့်၍ အသုံးပြုပါ။",
+  "productForm.cameraErrDenied":
+    "ကင်မရာ ခွင့်ပြုချက် မရပါ။ ဆက်တင်တွင် ခွင့်ပြုပါ သို့မဟုတ် ပုံရွေးရန်ကို သုံးပါ။",
+  "productForm.cameraErrNotFound":
+    "ကင်မရာ မတွေ့ပါ။ ဓာတ်ပုံတင်ရန် ပုံရွေးရန်ကို အသုံးပြုပါ။",
+  "productForm.cameraErrGeneric":
+    "ကင်မရာ ဖွင့်မရပါ။ ထပ်မံကြိုးစားပါ သို့မဟုတ် ပုံရွေးရန်ကို သုံးပါ။",
   "productForm.takePhoto": "ဓာတ်ပုံရိုက်ရန်",
   "productForm.chooseGallery": "ပုံရွေးရန်",
   "productForm.uploadingPhoto": "ဓာတ်ပုံ တင်နေသည်...",
@@ -433,6 +467,10 @@ const my: Record<TranslationKey, string> = {
   "scanner.title": "ဘားကုဒ် စကန်ဖတ်ရန်",
   "scanner.subtitle": "ကင်မရာဖြင့် ဘားကုဒ်ချိန်ပါ သို့မဟုတ် ရိုက်ထည့်ပါ",
   "scanner.starting": "ကင်မရာ ဖွင့်နေသည်...",
+  "scanner.scanFromPhoto": "ဓာတ်ပုံမှ စကန်ဖတ်ရန်",
+  "scanner.scanningPhoto": "ဘားကုဒ် ဖတ်နေသည်...",
+  "scanner.photoNotFound":
+    "ထိုဓာတ်ပုံတွင် ဘားကုဒ်မတွေ့ပါ။ ပိုမိုရှင်းလင်းစွာ နီးကပ်ရိုက်ကြည့်ပါ သို့မဟုတ် အောက်တွင် ရိုက်ထည့်ပါ။",
   "scanner.manualLabel": "ဘားကုဒ် ကိုယ်တိုင်ရိုက်ထည့်ရန်",
   "scanner.errUnavailable":
     "ဤဘရောက်ဆာတွင် ကင်မရာ အသုံးပြုမရပါ။ အောက်တွင် ဘားကုဒ်ရိုက်ထည့်ပါ။",
