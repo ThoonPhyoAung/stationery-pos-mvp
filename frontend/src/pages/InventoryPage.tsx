@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   AlertTriangle,
+  Package,
   PackagePlus,
   Pencil,
   Plus,
@@ -14,6 +15,7 @@ import { ApiError, inventoryApi } from "../api/client";
 import { ProductFormModal } from "../components/inventory/ProductFormModal";
 import { QuickRestockModal } from "../components/inventory/QuickRestockModal";
 import { AppShell } from "../components/layout/AppShell";
+import { useLanguage } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import type { Category, Product } from "../types/api";
 import { formatMoney } from "../utils/format";
@@ -22,6 +24,7 @@ type StockFilter = "all" | "low";
 
 export function InventoryPage() {
   const { showToast } = useToast();
+  const { t } = useLanguage();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -63,12 +66,12 @@ export function InventoryPage() {
       setProducts(data);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not load inventory.",
+        err instanceof ApiError ? err.message : t("inventory.loadError"),
       );
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, filter]);
+  }, [debouncedSearch, filter, t]);
 
   useEffect(() => {
     void loadCategories();
@@ -90,20 +93,29 @@ export function InventoryPage() {
 
   const handleRestocked = (updated: Product, addedQty: number) => {
     setProducts((prev) => {
-      if (filter === "low" && updated.stock_quantity > updated.low_stock_threshold) {
+      if (
+        filter === "low" &&
+        updated.stock_quantity > updated.low_stock_threshold
+      ) {
         return prev.filter((item) => item.id !== updated.id);
       }
       return prev.map((item) => (item.id === updated.id ? updated : item));
     });
     showToast(
-      `Added +${addedQty} to ${updated.name} (stock: ${updated.stock_quantity})`,
+      t("inventory.restockedToast", {
+        qty: addedQty,
+        name: updated.name,
+        stock: updated.stock_quantity,
+      }),
       "success",
     );
   };
 
   const handleSaved = (saved: Product, isNew: boolean) => {
     showToast(
-      isNew ? `Created ${saved.name}` : `Updated ${saved.name}`,
+      isNew
+        ? t("inventory.createdToast", { name: saved.name })
+        : t("inventory.updatedToast", { name: saved.name }),
       "success",
     );
     void loadProducts();
@@ -111,50 +123,55 @@ export function InventoryPage() {
 
   const handleDeleted = (productId: number) => {
     setProducts((prev) => prev.filter((item) => item.id !== productId));
-    showToast("Product archived.", "info");
+    showToast(t("inventory.archivedToast"), "info");
   };
 
   const handleCategoryCreated = (category: Category) => {
     setCategories((prev) =>
       [...prev, category].sort((a, b) => a.name.localeCompare(b.name)),
     );
-    showToast(`Category "${category.name}" added.`, "success");
+    showToast(
+      t("inventory.categoryAddedToast", { name: category.name }),
+      "success",
+    );
   };
 
   return (
     <AppShell
-      title="Inventory"
+      title={t("inventory.title")}
       subtitle={
-        loading ? "Loading stock..." : `${products.length} products`
+        loading
+          ? t("inventory.loadingStock")
+          : t("inventory.productCount", { count: products.length })
       }
       headerRight={
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-700 leading-relaxed"
         >
-          <Plus className="h-4 w-4" />
-          Add
+          <Plus className="h-4 w-4 shrink-0" />
+          <span>{t("common.add")}</span>
         </button>
       }
     >
       {/* Search & Filter Toggle */}
-      <div className="sticky top-[56px] z-20 space-y-2.5 border-b border-slate-200 bg-[#f8fafc] px-3.5 pb-3 pt-3">
-        <div className="relative">
+      <div className="sticky top-[56px] z-20 space-y-2.5 border-b border-slate-200 bg-[#f8fafc] px-3.5 pb-3 pt-3 md:flex md:items-center md:justify-between md:gap-3 md:space-y-0 md:px-4">
+        <div className="relative md:max-w-md md:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or barcode..."
-            aria-label="Search inventory"
+            placeholder={t("inventory.searchPlaceholder")}
+            aria-label={t("inventory.searchAria")}
             className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
           />
           {search ? (
             <button
               type="button"
               onClick={() => setSearch("")}
-              aria-label="Clear search"
+              aria-label={t("common.clearSearch")}
               className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-4 w-4" />
@@ -162,70 +179,72 @@ export function InventoryPage() {
           ) : null}
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-200/70 p-1">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-200/70 p-1 md:w-72 md:shrink-0">
           <button
             type="button"
             onClick={() => setFilter("all")}
             className={[
-              "min-h-[38px] rounded-lg text-xs font-bold transition-colors",
+              "min-h-[38px] rounded-lg px-2 text-xs font-bold transition-colors leading-relaxed",
               filter === "all"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900",
             ].join(" ")}
           >
-            All Stock
+            {t("inventory.allStock")}
           </button>
           <button
             type="button"
             onClick={() => setFilter("low")}
             className={[
-              "inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-colors",
+              "inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors leading-relaxed",
               filter === "low"
                 ? "bg-white text-amber-800 shadow-sm"
                 : "text-slate-600 hover:text-slate-900",
             ].join(" ")}
           >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Low Stock
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>{t("inventory.lowStock")}</span>
           </button>
         </div>
       </div>
 
-      {/* Product List */}
-      <div className="space-y-2.5 px-3.5 pt-3">
+      {/* Product Grid / List */}
+      <div className="px-3.5 pt-3 md:px-4 md:pt-4">
         {error ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-8 text-center">
             <AlertCircle className="h-6 w-6 text-red-600" />
-            <p className="text-sm font-medium text-red-800">{error}</p>
+            <p className="text-sm font-medium text-red-800 leading-relaxed">
+              {error}
+            </p>
             <button
               type="button"
               onClick={() => void loadProducts()}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-300 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-50"
             >
               <RefreshCw className="h-4 w-4" />
-              Retry
+              {t("common.retry")}
             </button>
           </div>
         ) : loading ? (
-          <div className="space-y-2.5">
-            {Array.from({ length: 5 }).map((_, idx) => (
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3 md:gap-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-[88px] animate-pulse rounded-2xl border border-slate-200 bg-white p-3.5"
+                className="h-[92px] animate-pulse rounded-2xl border border-slate-200 bg-white p-3.5"
               />
             ))}
           </div>
         ) : products.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center">
-            <p className="text-sm font-semibold text-slate-800">
+            <p className="text-sm font-semibold text-slate-800 leading-relaxed">
               {filter === "low"
-                ? "No low-stock items right now"
-                : "No products match your search"}
+                ? t("inventory.emptyLowTitle")
+                : t("inventory.emptySearchTitle")}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 leading-relaxed">
               {filter === "low"
-                ? "All active products are above their alert threshold."
-                : "Tap Add to create a new stationery product."}
+                ? t("inventory.emptyLowHint")
+                : t("inventory.emptySearchHint")}
             </p>
             {filter === "all" && !debouncedSearch ? (
               <button
@@ -234,68 +253,87 @@ export function InventoryPage() {
                 className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"
               >
                 <PackagePlus className="h-4 w-4" />
-                Add Product
+                {t("inventory.addProduct")}
               </button>
             ) : null}
           </div>
         ) : (
-          products.map((product) => {
-            const isOut = product.stock_quantity === 0;
-            const isLow =
-              !isOut && product.stock_quantity <= product.low_stock_threshold;
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3 md:gap-3">
+            {products.map((product) => {
+              const isOut = product.stock_quantity === 0;
+              const isLow =
+                !isOut && product.stock_quantity <= product.low_stock_threshold;
 
-            return (
-              <div
-                key={product.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => openEditModal(product)}
-                  className="min-w-0 flex-1 text-left"
+              return (
+                <div
+                  key={product.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 transition-colors hover:border-slate-300"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <p className="truncate text-[14.5px] font-bold text-slate-900">
-                      {product.name}
-                    </p>
-                    <Pencil className="h-3.5 w-3.5 shrink-0 text-slate-300" />
-                  </div>
-                  <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
-                    {product.category_name}
-                    {product.barcode ? ` · ${product.barcode}` : ""}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="tabular-nums text-sm font-bold text-slate-900">
-                      {formatMoney(product.selling_price)}
-                    </span>
-                    <span
-                      className={[
-                        "tabular-nums inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold",
-                        isOut
-                          ? "bg-red-100 text-red-700"
-                          : isLow
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-slate-100 text-slate-700",
-                      ].join(" ")}
-                    >
-                      {isOut
-                        ? "Out of stock"
-                        : `${product.stock_quantity} in stock`}
-                    </span>
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(product)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    {product.image_url ? (
+                      <img
+                        src={product.image_url}
+                        alt={product.name}
+                        loading="lazy"
+                        className="h-12 w-12 shrink-0 rounded-xl border border-slate-100 object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                        <Package className="h-5 w-5" />
+                      </span>
+                    )}
 
-                <button
-                  type="button"
-                  onClick={() => setRestockTarget(product)}
-                  className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 active:scale-[0.98]"
-                >
-                  <Plus className="h-4 w-4" />
-                  Restock
-                </button>
-              </div>
-            );
-          })
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-[14.5px] font-bold text-slate-900 leading-relaxed">
+                          {product.name}
+                        </p>
+                        <Pencil className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                      </div>
+                      <p className="mt-0.5 truncate text-xs font-medium text-slate-500 leading-relaxed">
+                        {product.category_name}
+                        {product.barcode ? ` · ${product.barcode}` : ""}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums text-sm font-bold text-slate-900">
+                          {formatMoney(product.selling_price)}
+                        </span>
+                        <span
+                          className={[
+                            "tabular-nums inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold leading-relaxed",
+                            isOut
+                              ? "bg-red-100 text-red-700"
+                              : isLow
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-700",
+                          ].join(" ")}
+                        >
+                          {isOut
+                            ? t("inventory.outOfStock")
+                            : t("inventory.inStock", {
+                                count: product.stock_quantity,
+                              })}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRestockTarget(product)}
+                    className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 active:scale-[0.98] leading-relaxed"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span>{t("inventory.restock")}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

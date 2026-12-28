@@ -2,6 +2,8 @@ import { CameraOff, Keyboard, ScanLine, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Html5Qrcode } from "html5-qrcode";
 
+import { useLanguage } from "../../context/LanguageContext";
+
 interface BarcodeScannerModalProps {
   open: boolean;
   onDetected: (barcode: string) => void;
@@ -13,17 +15,20 @@ export function BarcodeScannerModal({
   onDetected,
   onClose,
 }: BarcodeScannerModalProps) {
+  const { t } = useLanguage();
   const reactId = useId();
   const containerId = `pos-barcode-scanner-${reactId.replace(/:/g, "")}`;
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const handledRef = useRef(false);
   const onDetectedRef = useRef(onDetected);
   const onCloseRef = useRef(onClose);
+  const tRef = useRef(t);
 
   useEffect(() => {
     onDetectedRef.current = onDetected;
     onCloseRef.current = onClose;
-  }, [onDetected, onClose]);
+    tRef.current = t;
+  }, [onDetected, onClose, t]);
 
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -42,9 +47,7 @@ export function BarcodeScannerModal({
       Boolean(navigator.mediaDevices?.getUserMedia);
 
     if (!canUseCamera) {
-      setCameraError(
-        "Camera access is unavailable on this browser or insecure connection. Enter the barcode below.",
-      );
+      setCameraError(tRef.current("scanner.errUnavailable"));
       return;
     }
 
@@ -77,21 +80,13 @@ export function BarcodeScannerModal({
       } catch (err) {
         if (!cancelled) {
           const message =
-            err instanceof Error && err.message
-              ? err.message
-              : "Could not access the camera.";
+            err instanceof Error && err.message ? err.message : "";
           if (/permission|denied|NotAllowed/i.test(message)) {
-            setCameraError(
-              "Camera permission was denied. Allow camera access in browser settings or type the barcode below.",
-            );
+            setCameraError(tRef.current("scanner.errDenied"));
           } else if (/NotFound|no camera|device/i.test(message)) {
-            setCameraError(
-              "No camera was detected on this device. Enter the barcode manually below.",
-            );
+            setCameraError(tRef.current("scanner.errNotFound"));
           } else {
-            setCameraError(
-              "Camera could not start. Enter the barcode manually below.",
-            );
+            setCameraError(tRef.current("scanner.errGeneric"));
           }
         }
       } finally {
@@ -140,26 +135,26 @@ export function BarcodeScannerModal({
       <div className="pb-safe w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-4 shadow-xl sm:rounded-2xl">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
               <ScanLine className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="barcode-modal-title"
-                className="text-base font-bold text-slate-900"
+                className="text-base font-bold text-slate-900 leading-relaxed"
               >
-                Scan Barcode
+                {t("scanner.title")}
               </h2>
-              <p className="text-xs text-slate-500">
-                Point camera at item barcode or type it manually
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {t("scanner.subtitle")}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close barcode scanner"
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            aria-label={t("common.close")}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
           </button>
@@ -178,7 +173,7 @@ export function BarcodeScannerModal({
               <div id={containerId} className="min-h-[220px] w-full" />
               {starting ? (
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 text-sm font-medium text-white">
-                  Starting camera...
+                  {t("scanner.starting")}
                 </div>
               ) : null}
             </>
@@ -188,10 +183,10 @@ export function BarcodeScannerModal({
         <form onSubmit={handleManualSubmit} className="mt-4">
           <label
             htmlFor="manual-barcode-input"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600 leading-relaxed"
           >
             <Keyboard className="h-3.5 w-3.5" />
-            Manual barcode entry
+            {t("scanner.manualLabel")}
           </label>
           <div className="flex gap-2">
             <input
@@ -209,7 +204,7 @@ export function BarcodeScannerModal({
               disabled={!manualCode.trim()}
               className="min-h-[44px] shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:bg-slate-300"
             >
-              Use
+              {t("common.use")}
             </button>
           </div>
         </form>

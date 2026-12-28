@@ -166,6 +166,7 @@ All endpoints below require JWT authentication (`IsAuthenticated`), except `/api
 ### A. Direct Camera / Gallery Photo Upload (Cloudinary)
 - In `ProductFormModal`, replace the raw URL-only flow with a mobile camera/gallery picker (`<input type="file" accept="image/*" capture="environment" />`) alongside an optional image preview and remove/retake button.
 - Compress/resize selected image client-side via Canvas before uploading directly from the frontend to Cloudinary unsigned upload preset (`VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`) and populate `image_url` with `secure_url`. If Cloudinary env vars are not configured, fall back gracefully to local preview or manual URL input with a clear setup hint.
+`icktvxhp` is cloud ,cloudinary.com မှာ Free Account Dashboard ထဲက Cloud Name
 
 ### B. Bilingual Support (English & Burmese `မြန်မာ`)
 - Add a lightweight `LanguageContext` (`en` | `my`, persisted in `localStorage`) with a 1-tap `EN / မြန်မာ` toggle in the top header.

@@ -1,5 +1,6 @@
 import { ChevronUp, ShoppingCart } from "lucide-react";
 
+import { useLanguage } from "../../context/LanguageContext";
 import { formatCents } from "../../utils/format";
 
 interface CartBarProps {
@@ -13,10 +14,12 @@ export function CartBar({
   totalCents,
   onOpenCheckout,
 }: CartBarProps) {
+  const { t } = useLanguage();
+
   if (itemCount === 0) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-[58px] z-30 mx-auto w-full max-w-md px-3 pb-2.5">
+    <div className="fixed inset-x-0 bottom-[58px] z-30 mx-auto w-full max-w-lg px-3 pb-2.5 md:hidden">
       <button
         type="button"
         onClick={onOpenCheckout}
@@ -27,8 +30,10 @@ export function CartBar({
             {itemCount}
           </span>
           <div className="text-left">
-            <p className="text-[11px] font-medium text-emerald-100">
-              {itemCount === 1 ? "1 item" : `${itemCount} items`}
+            <p className="text-[11px] font-medium text-emerald-100 leading-relaxed">
+              {itemCount === 1
+                ? t("cart.itemCountSingle")
+                : t("cart.itemCountPlural", { count: itemCount })}
             </p>
             <p className="tabular-nums text-[16px] font-bold leading-tight">
               {formatCents(totalCents)}
@@ -36,9 +41,9 @@ export function CartBar({
           </div>
         </div>
 
-        <span className="flex items-center gap-1.5 text-sm font-bold">
+        <span className="flex items-center gap-1.5 text-sm font-bold leading-relaxed">
           <ShoppingCart className="h-4 w-4" />
-          Checkout
+          {t("cart.checkout")}
           <ChevronUp className="h-4 w-4" />
         </span>
       </button>

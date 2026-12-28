@@ -1,5 +1,6 @@
 import { Package } from "lucide-react";
 
+import { useLanguage } from "../../context/LanguageContext";
 import type { Product } from "../../types/api";
 import { formatMoney } from "../../utils/format";
 
@@ -14,6 +15,7 @@ export function ProductGridCard({
   cartQty,
   onAdd,
 }: ProductGridCardProps) {
+  const { t } = useLanguage();
   const isOutOfStock = product.stock_quantity === 0;
   const isLowStock =
     !isOutOfStock && product.stock_quantity <= product.low_stock_threshold;
@@ -26,14 +28,14 @@ export function ProductGridCard({
       disabled={disabled}
       onClick={() => onAdd(product)}
       className={[
-        "group relative flex min-h-[124px] w-full flex-col justify-between rounded-2xl border bg-white p-3 text-left transition-colors active:scale-[0.985]",
+        "group relative flex min-h-[128px] w-full flex-col justify-between rounded-2xl border bg-white p-3 text-left transition-colors active:scale-[0.985]",
         disabled
           ? "border-slate-200 bg-slate-50 opacity-65"
           : cartQty > 0
             ? "border-emerald-600 ring-1 ring-emerald-600"
             : "border-slate-200 hover:border-slate-300",
       ].join(" ")}
-      aria-label={`${product.name}, ${formatMoney(product.selling_price)}, ${product.stock_quantity} in stock`}
+      aria-label={`${product.name}, ${formatMoney(product.selling_price)}, ${product.stock_quantity}`}
     >
       {cartQty > 0 ? (
         <span className="tabular-nums absolute right-2 top-2 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white shadow-sm">
@@ -43,7 +45,7 @@ export function ProductGridCard({
 
       <div>
         {product.image_url ? (
-          <div className="mb-2 h-16 w-full overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
+          <div className="mb-2 h-20 w-full overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
             <img
               src={product.image_url}
               alt={product.name}
@@ -57,7 +59,7 @@ export function ProductGridCard({
           </div>
         )}
 
-        <p className="line-clamp-2 text-[13.5px] font-semibold leading-snug text-slate-900">
+        <p className="line-clamp-2 text-[13.5px] font-semibold leading-relaxed text-slate-900">
           {product.name}
         </p>
       </div>
@@ -69,7 +71,7 @@ export function ProductGridCard({
 
         <span
           className={[
-            "tabular-nums inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
+            "tabular-nums inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-relaxed",
             isOutOfStock
               ? "bg-slate-200 text-slate-600"
               : isLowStock
@@ -78,10 +80,10 @@ export function ProductGridCard({
           ].join(" ")}
         >
           {isOutOfStock
-            ? "Out"
+            ? t("product.out")
             : atMaxInCart
-              ? `${product.stock_quantity} max`
-              : `${product.stock_quantity} left`}
+              ? t("product.max", { count: product.stock_quantity })
+              : t("product.left", { count: product.stock_quantity })}
         </span>
       </div>
     </button>

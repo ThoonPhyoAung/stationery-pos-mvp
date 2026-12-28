@@ -1,8 +1,31 @@
-import { AlertCircle, Plus, ScanLine, Trash2, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  AlertCircle,
+  Camera,
+  Image as ImageIcon,
+  Info,
+  Link2,
+  Loader2,
+  Plus,
+  ScanLine,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 
 import { ApiError, inventoryApi } from "../../api/client";
+import { useLanguage } from "../../context/LanguageContext";
 import type { Category, Product, ProductInput } from "../../types/api";
+import {
+  CloudinaryUploadError,
+  isCloudinaryConfigured,
+  uploadProductImage,
+} from "../../utils/cloudinary";
 import { isValidDecimalInput, normalizeDecimal } from "../../utils/format";
 import { BarcodeScannerModal } from "../common/BarcodeScannerModal";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -26,7 +49,13 @@ export function ProductFormModal({
   onDeleted,
   onCategoryCreated,
 }: ProductFormModalProps) {
+  const { t } = useLanguage();
   const isEditing = Boolean(product);
+  const cloudinaryReady = isCloudinaryConfigured();
+
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const localPreviewRef = useRef<string | null>(null);
 
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState<string>("");
@@ -36,6 +65,11 @@ export function ProductFormModal({
   const [lowStockThreshold, setLowStockThreshold] = useState("5");
   const [barcode, setBarcode] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  const [showUrlInput, setShowUrlInput] = useState(!cloudinaryReady);
 
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
@@ -47,14 +81,35 @@ export function ProductFormModal({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const clearLocalPreview = () => {
+    if (localPreviewRef.current) {
+      URL.revokeObjectURL(localPreviewRef.current);
+      localPreviewRef.current = null;
+    }
+    setLocalPreviewUrl(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewRef.current) {
+        URL.revokeObjectURL(localPreviewRef.current);
+        localPreviewRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!open) return;
 
     setError(null);
+    setPhotoNotice(null);
+    setUploadingPhoto(false);
     setShowNewCategory(false);
     setNewCategoryName("");
     setConfirmDeleteOpen(false);
     setScannerOpen(false);
+    setShowUrlInput(!cloudinaryReady);
+    clearLocalPreview();
 
     if (product) {
       setName(product.name);
@@ -75,9 +130,54 @@ export function ProductFormModal({
       setBarcode("");
       setImageUrl("");
     }
-  }, [open, product, categories]);
+  }, [open, product, categories, cloudinaryReady]);
 
   if (!open) return null;
+
+  const previewSrc = localPreviewUrl || imageUrl.trim() || null;
+
+  const handlePhotoSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Reset input value so picking the same file again still triggers onChange
+    event.target.value = "";
+    if (!file) return;
+
+    setError(null);
+    setPhotoNotice(null);
+
+    clearLocalPreview();
+    const objectUrl = URL.createObjectURL(file);
+    localPreviewRef.current = objectUrl;
+    setLocalPreviewUrl(objectUrl);
+
+    if (!cloudinaryReady) {
+      setShowUrlInput(true);
+      setPhotoNotice(t("productForm.cloudinaryHint"));
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const secureUrl = await uploadProductImage(file);
+      setImageUrl(secureUrl);
+      clearLocalPreview();
+    } catch (err) {
+      setShowUrlInput(true);
+      setPhotoNotice(
+        err instanceof CloudinaryUploadError
+          ? err.message
+          : t("productForm.uploadError"),
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    clearLocalPreview();
+    setImageUrl("");
+    setPhotoNotice(null);
+  };
 
   const handleCreateCategory = async () => {
     const trimmed = newCategoryName.trim();
@@ -94,7 +194,7 @@ export function ProductFormModal({
       setError(
         err instanceof ApiError
           ? err.message
-          : "Could not create category.",
+          : t("productForm.errCategoryCreate"),
       );
     } finally {
       setCreatingCategory(false);
@@ -107,35 +207,35 @@ export function ProductFormModal({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError("Product name is required.");
+      setError(t("productForm.errName"));
       return;
     }
 
     const parsedCategory = Number(categoryId);
     if (!parsedCategory) {
-      setError("Select or create a category.");
+      setError(t("productForm.errCategory"));
       return;
     }
 
     if (!isValidDecimalInput(sellingPrice)) {
-      setError("Enter a valid non-negative selling price.");
+      setError(t("productForm.errSellingPrice"));
       return;
     }
 
     if (costPrice.trim() && !isValidDecimalInput(costPrice)) {
-      setError("Enter a valid non-negative cost price.");
+      setError(t("productForm.errCostPrice"));
       return;
     }
 
     const parsedStock = Number(stockQty.trim());
     if (!Number.isInteger(parsedStock) || parsedStock < 0) {
-      setError("Stock quantity must be a whole number of 0 or more.");
+      setError(t("productForm.errStock"));
       return;
     }
 
     const parsedThreshold = Number(lowStockThreshold.trim());
     if (!Number.isInteger(parsedThreshold) || parsedThreshold < 0) {
-      setError("Low-stock alert threshold must be 0 or more.");
+      setError(t("productForm.errThreshold"));
       return;
     }
 
@@ -159,9 +259,7 @@ export function ProductFormModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not save product. Please try again.",
+        err instanceof ApiError ? err.message : t("productForm.errSave"),
       );
     } finally {
       setSubmitting(false);
@@ -180,9 +278,7 @@ export function ProductFormModal({
     } catch (err) {
       setConfirmDeleteOpen(false);
       setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not archive product.",
+        err instanceof ApiError ? err.message : t("productForm.errArchive"),
       );
     } finally {
       setDeleting(false);
@@ -201,14 +297,16 @@ export function ProductFormModal({
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2
               id="product-form-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-slate-900 leading-relaxed"
             >
-              {isEditing ? "Edit Product" : "Add Product"}
+              {isEditing
+                ? t("productForm.editTitle")
+                : t("productForm.addTitle")}
             </h2>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close product form"
+              aria-label={t("common.close")}
               className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-5 w-5" />
@@ -220,12 +318,123 @@ export function ProductFormModal({
             className="flex min-h-0 flex-1 flex-col"
           >
             <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
+              {/* Product Photo Picker + Preview */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-600 leading-relaxed">
+                    {t("productForm.photoLabel")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowUrlInput((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 leading-relaxed"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    {showUrlInput
+                      ? t("productForm.hideUrlToggle")
+                      : t("productForm.pasteUrlToggle")}
+                  </button>
+                </div>
+
+                {/* Hidden file inputs: camera (rear) and gallery */}
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => void handlePhotoSelected(e)}
+                  className="hidden"
+                />
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handlePhotoSelected(e)}
+                  className="hidden"
+                />
+
+                {previewSrc ? (
+                  <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                    <img
+                      src={previewSrc}
+                      alt={name || t("productForm.photoLabel")}
+                      className="h-40 w-full object-cover"
+                    />
+                    {uploadingPhoto ? (
+                      <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-900/55 text-xs font-semibold text-white">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>{t("productForm.uploadingPhoto")}</span>
+                      </div>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={uploadingPhoto}
+                      onClick={handleRemovePhoto}
+                      aria-label={t("productForm.removePhoto")}
+                      className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900/70 text-white transition-colors hover:bg-slate-900 disabled:opacity-50"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : null}
+
+                <div
+                  className={[
+                    "grid grid-cols-2 gap-2",
+                    previewSrc ? "mt-2" : "",
+                  ].join(" ")}
+                >
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 leading-relaxed"
+                  >
+                    <Camera className="h-4 w-4 shrink-0" />
+                    <span>{t("productForm.takePhoto")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 leading-relaxed"
+                  >
+                    <ImageIcon className="h-4 w-4 shrink-0" />
+                    <span>{t("productForm.chooseGallery")}</span>
+                  </button>
+                </div>
+
+                {photoNotice ? (
+                  <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 leading-relaxed">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <span>{photoNotice}</span>
+                  </div>
+                ) : null}
+
+                {showUrlInput ? (
+                  <div className="mt-2">
+                    <input
+                      id="prod-image-url"
+                      type="url"
+                      value={imageUrl}
+                      onChange={(e) => {
+                        clearLocalPreview();
+                        setImageUrl(e.target.value);
+                      }}
+                      placeholder={t("productForm.imageUrlPlaceholder")}
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                    />
+                  </div>
+                ) : null}
+              </div>
+
               <div>
                 <label
                   htmlFor="prod-name"
-                  className="mb-1 block text-xs font-semibold text-slate-600"
+                  className="mb-1 block text-xs font-semibold text-slate-600 leading-relaxed"
                 >
-                  Product name <span className="text-red-600">*</span>
+                  {t("productForm.name")}{" "}
+                  <span className="text-red-600">*</span>
                 </label>
                 <input
                   id="prod-name"
@@ -233,7 +442,7 @@ export function ProductFormModal({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Staedtler HB Pencil"
+                  placeholder={t("productForm.namePlaceholder")}
                   className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                 />
               </div>
@@ -242,17 +451,20 @@ export function ProductFormModal({
                 <div className="mb-1 flex items-center justify-between">
                   <label
                     htmlFor="prod-category"
-                    className="text-xs font-semibold text-slate-600"
+                    className="text-xs font-semibold text-slate-600 leading-relaxed"
                   >
-                    Category <span className="text-red-600">*</span>
+                    {t("productForm.category")}{" "}
+                    <span className="text-red-600">*</span>
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowNewCategory((prev) => !prev)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 leading-relaxed"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    {showNewCategory ? "Cancel" : "New category"}
+                    {showNewCategory
+                      ? t("common.cancel")
+                      : t("productForm.newCategory")}
                   </button>
                 </div>
 
@@ -262,7 +474,7 @@ export function ProductFormModal({
                       type="text"
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
-                      placeholder="Category name"
+                      placeholder={t("productForm.categoryPlaceholder")}
                       className="min-h-[44px] flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                     />
                     <button
@@ -271,7 +483,7 @@ export function ProductFormModal({
                       onClick={() => void handleCreateCategory()}
                       className="min-h-[44px] shrink-0 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:bg-slate-300"
                     >
-                      {creatingCategory ? "..." : "Add"}
+                      {creatingCategory ? "..." : t("common.add")}
                     </button>
                   </div>
                 ) : (
@@ -282,7 +494,7 @@ export function ProductFormModal({
                     onChange={(e) => setCategoryId(e.target.value)}
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                   >
-                    <option value="">Select a category</option>
+                    <option value="">{t("productForm.selectCategory")}</option>
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name}
@@ -296,9 +508,10 @@ export function ProductFormModal({
                 <div>
                   <label
                     htmlFor="prod-selling-price"
-                    className="mb-1 block text-xs font-semibold text-slate-600"
+                    className="mb-1 block text-xs font-semibold text-slate-600 leading-relaxed"
                   >
-                    Selling price <span className="text-red-600">*</span>
+                    {t("productForm.sellingPrice")}{" "}
+                    <span className="text-red-600">*</span>
                   </label>
                   <input
                     id="prod-selling-price"
@@ -314,9 +527,9 @@ export function ProductFormModal({
                 <div>
                   <label
                     htmlFor="prod-cost-price"
-                    className="mb-1 block text-xs font-semibold text-slate-600"
+                    className="mb-1 block text-xs font-semibold text-slate-600 leading-relaxed"
                   >
-                    Cost price (optional)
+                    {t("productForm.costPrice")}
                   </label>
                   <input
                     id="prod-cost-price"
@@ -334,9 +547,10 @@ export function ProductFormModal({
                 <div>
                   <label
                     htmlFor="prod-stock"
-                    className="mb-1 block text-xs font-semibold text-slate-600"
+                    className="mb-1 block text-xs font-semibold text-slate-600 leading-relaxed"
                   >
-                    Stock quantity <span className="text-red-600">*</span>
+                    {t("productForm.stockQty")}{" "}
+                    <span className="text-red-600">*</span>
                   </label>
                   <input
                     id="prod-stock"
@@ -353,9 +567,9 @@ export function ProductFormModal({
                 <div>
                   <label
                     htmlFor="prod-low-stock"
-                    className="mb-1 block text-xs font-semibold text-slate-600"
+                    className="mb-1 block text-xs font-semibold text-slate-600 leading-relaxed"
                   >
-                    Low-stock alert at
+                    {t("productForm.lowStockAt")}
                   </label>
                   <input
                     id="prod-low-stock"
@@ -373,9 +587,9 @@ export function ProductFormModal({
               <div>
                 <label
                   htmlFor="prod-barcode"
-                  className="mb-1 block text-xs font-semibold text-slate-600"
+                  className="mb-1 block text-xs font-semibold text-slate-600 leading-relaxed"
                 >
-                  Barcode (optional)
+                  {t("productForm.barcode")}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -383,13 +597,13 @@ export function ProductFormModal({
                     type="text"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
-                    placeholder="Scan or type barcode"
+                    placeholder={t("productForm.barcodePlaceholder")}
                     className="tabular-nums min-h-[44px] flex-1 rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                   />
                   <button
                     type="button"
                     onClick={() => setScannerOpen(true)}
-                    aria-label="Scan barcode with camera"
+                    aria-label={t("pos.scanBarcode")}
                     className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
                   >
                     <ScanLine className="h-5 w-5" />
@@ -397,27 +611,10 @@ export function ProductFormModal({
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="prod-image-url"
-                  className="mb-1 block text-xs font-semibold text-slate-600"
-                >
-                  Image URL (optional)
-                </label>
-                <input
-                  id="prod-image-url"
-                  type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://res.cloudinary.com/..."
-                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-                />
-              </div>
-
               {error ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700 leading-relaxed"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{error}</span>
@@ -428,10 +625,10 @@ export function ProductFormModal({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteOpen(true)}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 leading-relaxed"
                 >
                   <Trash2 className="h-4 w-4" />
-                  Archive product
+                  {t("productForm.archiveButton")}
                 </button>
               ) : null}
             </div>
@@ -439,14 +636,16 @@ export function ProductFormModal({
             <div className="border-t border-slate-200 bg-white px-4 py-3">
               <button
                 type="submit"
-                disabled={submitting}
-                className="min-h-[48px] w-full rounded-2xl bg-emerald-600 text-[15px] font-bold text-white transition-colors hover:bg-emerald-700 disabled:bg-slate-300"
+                disabled={submitting || uploadingPhoto}
+                className="min-h-[48px] w-full rounded-2xl bg-emerald-600 text-[15px] font-bold text-white transition-colors hover:bg-emerald-700 disabled:bg-slate-300 leading-relaxed"
               >
-                {submitting
-                  ? "Saving..."
-                  : isEditing
-                    ? "Save Changes"
-                    : "Create Product"}
+                {uploadingPhoto
+                  ? t("productForm.uploadingPhoto")
+                  : submitting
+                    ? t("common.saving")
+                    : isEditing
+                      ? t("productForm.saveChanges")
+                      : t("productForm.createProduct")}
               </button>
             </div>
           </form>
@@ -461,9 +660,11 @@ export function ProductFormModal({
 
       <ConfirmDialog
         open={confirmDeleteOpen}
-        title="Archive this product?"
-        description={`"${product?.name ?? ""}" will be hidden from the POS screen, while past sales history stays intact.`}
-        confirmLabel="Archive"
+        title={t("productForm.archiveConfirmTitle")}
+        description={t("productForm.archiveConfirmDesc", {
+          name: product?.name ?? "",
+        })}
+        confirmLabel={t("productForm.archiveConfirmAction")}
         tone="danger"
         loading={deleting}
         onConfirm={() => void handleConfirmDelete()}

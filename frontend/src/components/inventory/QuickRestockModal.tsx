@@ -2,6 +2,7 @@ import { AlertCircle, Plus, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ApiError, inventoryApi } from "../../api/client";
+import { useLanguage } from "../../context/LanguageContext";
 import type { Product } from "../../types/api";
 
 interface QuickRestockModalProps {
@@ -17,6 +18,7 @@ export function QuickRestockModal({
   onClose,
   onRestocked,
 }: QuickRestockModalProps) {
+  const { t } = useLanguage();
   const [customQty, setCustomQty] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function QuickRestockModal({
 
   const submitRestock = async (quantity: number) => {
     if (!Number.isInteger(quantity) || quantity < 1) {
-      setError("Enter a whole number greater than 0.");
+      setError(t("restock.errInvalid"));
       return;
     }
 
@@ -42,9 +44,7 @@ export function QuickRestockModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not restock product. Please try again.",
+        err instanceof ApiError ? err.message : t("restock.errFailed"),
       );
     } finally {
       setSubmitting(false);
@@ -69,21 +69,21 @@ export function QuickRestockModal({
           <div className="min-w-0">
             <h2
               id="restock-modal-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-slate-900 leading-relaxed"
             >
-              Quick Restock
+              {t("restock.title")}
             </h2>
-            <p className="mt-0.5 truncate text-sm font-medium text-slate-700">
+            <p className="mt-0.5 truncate text-sm font-medium text-slate-700 leading-relaxed">
               {product.name}
             </p>
-            <p className="tabular-nums text-xs text-slate-500">
-              Current stock: {product.stock_quantity}
+            <p className="tabular-nums text-xs text-slate-500 leading-relaxed">
+              {t("restock.currentStock", { count: product.stock_quantity })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close restock dialog"
+            aria-label={t("common.close")}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
@@ -108,9 +108,9 @@ export function QuickRestockModal({
         <form onSubmit={handleCustomSubmit} className="mt-4">
           <label
             htmlFor="restock-custom-qty"
-            className="mb-1.5 block text-xs font-semibold text-slate-600"
+            className="mb-1.5 block text-xs font-semibold text-slate-600 leading-relaxed"
           >
-            Or add custom quantity
+            {t("restock.customLabel")}
           </label>
           <div className="flex gap-2">
             <input
@@ -121,7 +121,7 @@ export function QuickRestockModal({
               step={1}
               value={customQty}
               onChange={(e) => setCustomQty(e.target.value)}
-              placeholder="e.g. 24"
+              placeholder={t("restock.customPlaceholder")}
               className="tabular-nums min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
             />
             <button
@@ -129,7 +129,7 @@ export function QuickRestockModal({
               disabled={submitting || !customQty.trim()}
               className="min-h-[44px] shrink-0 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white transition-colors hover:bg-emerald-700 disabled:bg-slate-300"
             >
-              {submitting ? "Adding..." : "Add"}
+              {submitting ? t("restock.adding") : t("common.add")}
             </button>
           </div>
         </form>
@@ -137,7 +137,7 @@ export function QuickRestockModal({
         {error ? (
           <div
             role="alert"
-            className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 leading-relaxed"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>

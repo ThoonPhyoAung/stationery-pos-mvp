@@ -1,5 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 
+import { useLanguage } from "../../context/LanguageContext";
+
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
@@ -17,12 +19,14 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel,
   tone = "primary",
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useLanguage();
+
   if (!open) return null;
 
   const confirmClasses =
@@ -56,7 +60,7 @@ export function ConfirmDialog({
           <div className="min-w-0 flex-1">
             <h2
               id="confirm-dialog-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-slate-900 leading-relaxed"
             >
               {title}
             </h2>
@@ -73,7 +77,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
           >
-            {cancelLabel}
+            {cancelLabel ?? t("common.cancel")}
           </button>
           <button
             type="button"
@@ -81,7 +85,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold transition-colors disabled:opacity-60 ${confirmClasses}`}
           >
-            {loading ? "Saving..." : confirmLabel}
+            {loading ? t("common.saving") : confirmLabel}
           </button>
         </div>
       </div>
